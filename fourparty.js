@@ -1,5 +1,6 @@
 'use strict';
 (() => {
+  document.querySelectorAll('.info-button').forEach(button=>button.addEventListener('click',()=>{const panel=document.getElementById(button.getAttribute('aria-controls'));panel.hidden=!panel.hidden;button.setAttribute('aria-expanded',String(!panel.hidden));}));
   const parties = ['Lab', 'Grn', 'Lnp', 'Phn'];
   const names = ['Labor', 'Greens', 'Liberal National', 'One Nation'];
   const colours = [[0.82,0.16,0.23],[0.12,0.60,0.32],[0.12,0.38,0.76],[0.91,0.49,0.13]];
@@ -16,7 +17,7 @@
     ballots[order[0]].push({order, count:totals[i]});
   });
   ballots.forEach(group => { const total = group.reduce((s,b) => s+b.count,0); group.forEach(b => b.weight=b.count/total); });
-  let normaliseExhaustion=document.querySelector('#normalise-exhaustion').checked;
+  let normaliseExhaustion=document.querySelector('#preference-mode').value==='normalise';
   // Ties are shown as unresolved, rather than deciding them by party order.
   const dotTally=(a,b)=>a.reduce((sum,v,i)=>sum+v*b[i],0);
   function winner(shares) {
@@ -214,7 +215,7 @@
     }
     return result;
   }
-  let yaw=0.30,pitch=0.18,roll=0,zoom=0.72,ox=0,oy=0;
+  let yaw=2.3654,pitch=2.8731,roll=Math.PI,zoom=0.72,ox=0,oy=0;
   let previousView=null;
   function alignSlice() {
     const [x,y,z]=vertices[+document.querySelector('#slice-party').value];
@@ -252,5 +253,5 @@
     const edges=[];for(let i=0;i<4;i++)for(let j=i+1;j<4;j++)edges.push(...vertices[i],...vertices[j]);gl.bindBuffer(gl.ARRAY_BUFFER,pos);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(edges),gl.DYNAMIC_DRAW);attribute(pos,'position',3);gl.bindBuffer(gl.ARRAY_BUFFER,col);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(Array(12).fill([0.14,0.20,0.25,0.8]).flat()),gl.DYNAMIC_DRAW);attribute(col,'colour',4);gl.drawArrays(gl.LINES,0,12);
     vertices.forEach((v,i)=>{const p=project(v);labels.children[i].style.display=slicing && document.querySelector('#slice-face-on').checked && i===party?'none':'';labels.children[i].style.left=(50+50*(p[0]*zoom+ox)/aspect)+'%';labels.children[i].style.top=(50-50*(p[1]*zoom+oy))+'%';});
   }
-  let drag=null;canvas.addEventListener('contextmenu',e=>e.preventDefault());canvas.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,pan:e.shiftKey||e.button===2};canvas.setPointerCapture(e.pointerId)});canvas.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;if(drag.pan){ox+=2*dx/canvas.clientHeight;oy-=2*dy/canvas.clientHeight}else if(!document.querySelector('#slice-face-on').checked){yaw+=dx*0.01;pitch+=dy*0.01}draw()});canvas.addEventListener('pointerup',()=>drag=null);canvas.addEventListener('pointercancel',()=>drag=null);canvas.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(.2,Math.min(2,zoom*Math.exp(-e.deltaY*.001)));draw()},{passive:false});document.querySelector('#normalise-exhaustion').addEventListener('change',e=>{normaliseExhaustion=e.target.checked;rebuildRegions();draw();});document.querySelector('#opacity').addEventListener('input',draw);['slice-enabled','slice-party','slice-share'].forEach(id=>document.querySelector('#'+id).addEventListener('input',()=>{if(id==='slice-enabled'&&!document.querySelector('#slice-enabled').checked){document.querySelector('#slice-face-on').checked=false;if(previousView){[yaw,pitch,roll]=previousView;previousView=null;}}if(id==='slice-party'&&document.querySelector('#slice-face-on').checked)alignSlice();draw();}));document.querySelector('#slice-face-on').addEventListener('change',e=>{if(e.target.checked){previousView=[yaw,pitch,roll];document.querySelector('#slice-enabled').checked=true;alignSlice();}else if(previousView){[yaw,pitch,roll]=previousView;previousView=null;}draw();});document.querySelector('#reset').addEventListener('click',()=>{yaw=.30;pitch=.18;roll=0;zoom=.72;ox=oy=0;previousView=null;document.querySelector('#slice-face-on').checked=false;draw()});new ResizeObserver(draw).observe(canvas);draw();
+  let drag=null;canvas.addEventListener('contextmenu',e=>e.preventDefault());canvas.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,pan:e.shiftKey||e.button===2};canvas.setPointerCapture(e.pointerId)});canvas.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;if(drag.pan){ox+=2*dx/canvas.clientHeight;oy-=2*dy/canvas.clientHeight}else if(!document.querySelector('#slice-face-on').checked){yaw+=dx*0.01;pitch+=dy*0.01}draw()});canvas.addEventListener('pointerup',()=>drag=null);canvas.addEventListener('pointercancel',()=>drag=null);canvas.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(.2,Math.min(2,zoom*Math.exp(-e.deltaY*.001)));draw()},{passive:false});document.querySelector('#preference-mode').addEventListener('change',e=>{normaliseExhaustion=e.target.value==='normalise';rebuildRegions();draw();});document.querySelector('#opacity').addEventListener('input',draw);['slice-enabled','slice-party','slice-share'].forEach(id=>document.querySelector('#'+id).addEventListener('input',()=>{if(id==='slice-enabled'&&!document.querySelector('#slice-enabled').checked){document.querySelector('#slice-face-on').checked=false;if(previousView){[yaw,pitch,roll]=previousView;previousView=null;}}if(id==='slice-party'&&document.querySelector('#slice-face-on').checked)alignSlice();draw();}));document.querySelector('#slice-face-on').addEventListener('change',e=>{if(e.target.checked){previousView=[yaw,pitch,roll];document.querySelector('#slice-enabled').checked=true;alignSlice();}else if(previousView){[yaw,pitch,roll]=previousView;previousView=null;}draw();});document.querySelector('#reset').addEventListener('click',()=>{yaw=2.3654;pitch=2.8731;roll=Math.PI;zoom=.72;ox=oy=0;previousView=null;document.querySelector('#slice-face-on').checked=false;draw()});new ResizeObserver(draw).observe(canvas);draw();
 })();
