@@ -86,6 +86,7 @@
   const unit=parties.map((_,i)=>parties.map((_,j)=>+(i===j)));
   const initialFaces=[[unit[0],unit[1],unit[2]],[unit[0],unit[1],unit[3]],[unit[0],unit[2],unit[3]],[unit[1],unit[2],unit[3]]];
   const triangles=[], regions=[];
+  let bounds=parties.map(()=>({min:0,max:1}));
   const point3=p=>[0,1,2].map(k=>p.reduce((sum,v,i)=>sum+v*vertices[i][k],0));
   function addRegion(order) {
     let faces=initialFaces.map(face=>face.slice()), active=[0,1,2,3];
@@ -97,13 +98,17 @@
       }
       active=active.filter(p=>p!==eliminated);
     }
+    for(let i=0;i<4 && faces.length;i++) {
+      if(bounds[i].min>0) faces=clip(faces,unit[i].map(v=>v-bounds[i].min));
+      if(bounds[i].max<1) faces=clip(faces,unit[i].map(v=>bounds[i].max-v));
+    }
     if(!faces.length) return;
     const interior=centre(faces.flat()), w=order[3];
     regions.push({faces,w});
     for(const face of faces) {
       const mid=centre(face), outward=mid.map((v,i)=>v+(v-interior[i])*1e-5);
       // Omit boundaries between two regions won by the same party.
-      if(outward.every(v=>v>=-epsilon) && winner(outward)===w) continue;
+      if(outward.every((v,i)=>v>=bounds[i].min-epsilon && v<=bounds[i].max+epsilon) && winner(outward)===w) continue;
       const xyz=face.map(point3);
       for(let i=1;i<xyz.length-1;i++) {
         const points=[xyz[0],xyz[i],xyz[i+1]];
@@ -120,8 +125,44 @@
     permutations([], [0,1,2,3]);
   }
   rebuildRegions();
-  const legend=document.querySelector('#legend'), enabled=[true,true,true,true];
-  names.forEach((name,i)=>{const label=document.createElement('label');label.innerHTML=`<input type="checkbox" checked> <span class="swatch" style="background:rgb(${colours[i].map(x=>Math.round(x*255)).join(',')})"></span>${name}`;label.querySelector('input').addEventListener('change',e=>{enabled[i]=e.target.checked;draw()});legend.append(label)});
+  const enabled=[true,true,true,true];
+  const boundsBox=document.querySelector('#bounds');
+  boundsBox.innerHTML='<div class="bounds-row bounds-head"><span>Party</span><span>Min %</span><span>Max %</span></div>';
+  names.forEach((name,i)=>{
+    const row=document.createElement('div'); row.className='bounds-row';
+    const title=document.createElement('label'); title.className='party-control';
+    const check=document.createElement('input'); check.type='checkbox'; check.checked=true;
+    check.setAttribute('aria-label',`Show ${name} winner region`);
+    check.addEventListener('change',e=>{enabled[i]=e.target.checked;draw();});
+    const swatch=document.createElement('span');swatch.className='swatch';
+    swatch.style.background=`rgb(${colours[i].map(x=>Math.round(x*255)).join(',')})`;
+    const text=document.createElement('span'); text.textContent=name;
+    title.append(check,swatch,text);
+    const min=document.createElement('input'), max=document.createElement('input');
+    for(const [input,kind,value] of [[min,'minimum',0],[max,'maximum',100]]) {
+      input.type='number'; input.min=0; input.max=100; input.step=1; input.value=value;
+      input.setAttribute('aria-label',`${name} ${kind} percentage`); input.dataset.party=i; input.dataset.kind=kind;
+    }
+    row.append(title,min,max);boundsBox.append(row);
+  });
+  function applyBounds() {
+    const inputs=[...boundsBox.querySelectorAll('input[type=number]')], proposed=parties.map(()=>({min:0,max:1}));
+    let message='';
+    for(const input of inputs) {
+      if(input.value==='' || !input.validity.valid) {message='Enter percentages between 0 and 100.';break;}
+      proposed[+input.dataset.party][input.dataset.kind==='minimum'?'min':'max']=+input.value/100;
+    }
+    if(!message && proposed.some(b=>b.min>b.max)) message='Each minimum must be no greater than its maximum.';
+    if(!message && (proposed.reduce((s,b)=>s+b.min,0)>=1 || proposed.reduce((s,b)=>s+b.max,0)<=1 || proposed.some(b=>b.min===b.max))) message='These bounds must leave a volume: minimums must total less than 100% and maximums more than 100%.';
+    document.querySelector('#bounds-error').textContent=message;
+    if(message) return;
+    bounds=proposed; rebuildRegions();draw();
+  }
+  boundsBox.addEventListener('input',e=>{if(e.target.type==='number') applyBounds();});
+  document.querySelector('#bounds-reset').addEventListener('click',()=>{
+    boundsBox.querySelectorAll('input[type=number]').forEach(input=>input.value=input.dataset.kind==='minimum'?0:100);
+    applyBounds();
+  });
   const labels=document.querySelector('#labels'); names.forEach(name=>{const el=document.createElement('span');el.className='label';el.textContent=name;labels.append(el)});
   // Keep the portion of each region surface on the selected party's side
   // of the cutting plane. Shares are barycentric, so edge intersections are linear.
@@ -198,6 +239,11 @@
     const share=+document.querySelector('#slice-share').value/100;
     document.querySelector('#slice-value').value=Math.round(share*100)+'%';
     const party=+document.querySelector('#slice-party').value;
+    const others=bounds.filter((_,i)=>i!==party);
+    const sliceMin=Math.max(bounds[party].min,1-others.reduce((sum,b)=>sum+b.max,0));
+    const sliceMax=Math.min(bounds[party].max,1-others.reduce((sum,b)=>sum+b.min,0));
+    const sliceOutside=slicing && (share<sliceMin-epsilon || share>sliceMax+epsilon);
+    document.querySelector('#slice-status').textContent=sliceOutside?'The slice is outside the allowed vote-share bounds.':'';
     const selected=slicing?cutawaySurfaces(party,share):triangles.filter(p=>enabled[p.w]);
     if (slicing) selected.push(...sliceRegions(party,share));
     selected.sort((a,b)=>project(a.xyz)[2]-project(b.xyz)[2]);
